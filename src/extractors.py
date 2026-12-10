@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 import requests
 import PyPDF2
 from src.config import MAX_GITHUB_REPOS
@@ -29,7 +30,7 @@ def github_projeleri_cek(kullanici_adi: str) -> tuple[list[dict], str | None]:
             projeler.append({
                 "ad": metin_temizle(repo.get("name", "")),
                 "aciklama": metin_temizle(repo.get("description") or "Açıklama belirtilmemiş."),
-                "dil": metin_temizle(repo.get("language") or "Çoklu / Belirtilmemiş"),
+                "dil": metin_temizle(repo.get("language") or "Belirtilmemiş"),
                 "yildiz": int(repo.get("stargazers_count", 0)),
                 "url": repo.get("html_url", ""),
                 "guncelleme": (repo.get("updated_at") or "")[:10],
@@ -37,6 +38,12 @@ def github_projeleri_cek(kullanici_adi: str) -> tuple[list[dict], str | None]:
         return projeler, None
     except requests.RequestException as hata:
         return [], f"GitHub bağlantı hatası: {hata}"
+
+
+def dil_dagilimi_hesapla(projeler: list[dict]) -> dict[str, int]:
+    """Çekilen projelerdeki programlama dillerinin dağılımını hesaplar."""
+    diller = [p.get("dil", "Belirtilmemiş") for p in projeler if p.get("dil")]
+    return dict(Counter(diller).most_common())
 
 
 def pdf_cv_oku(dosya) -> tuple[str, str | None]:

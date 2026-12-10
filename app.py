@@ -6,10 +6,20 @@ from src.security import (
     metin_temizle,
     injection_analiz_et,
     pdf_dogrula,
+    metin_anlamli_mi,
 )
-from src.extractors import github_projeleri_cek, pdf_cv_oku
-from src.ai_engine import ai_portfoy_ve_analiz_uret
-from src.generator import TEMALAR, html_sablon_olustur, kariyer_raporu_md_olustur
+from src.extractors import github_projeleri_cek, dil_dagilimi_hesapla, pdf_cv_oku
+from src.ai_engine import (
+    ai_portfoy_ve_analiz_uret,
+    mulakat_cevabi_degerlendir,
+    is_ilani_ats_analizi,
+)
+from src.generator import (
+    TEMALAR,
+    html_sablon_olustur,
+    kariyer_raporu_md_olustur,
+    portfoy_zip_paketi_olustur,
+)
 
 st.set_page_config(page_title=APP_TITLE, page_icon=APP_ICON, layout="wide")
 
@@ -19,6 +29,10 @@ if "github_repolar" not in st.session_state:
     st.session_state["github_repolar"] = []
 if "sonuc_veri" not in st.session_state:
     st.session_state["sonuc_veri"] = None
+if "mulakat_degerlendirme" not in st.session_state:
+    st.session_state["mulakat_degerlendirme"] = None
+if "ats_sonuc" not in st.session_state:
+    st.session_state["ats_sonuc"] = None
 
 
 def log_ekle(mesaj: str):
@@ -41,7 +55,7 @@ with st.sidebar:
         - **1. Ortam İzolasyonu:** API anahtarı `.env` içinde tutulur.
         - **2. XSS Temizliği:** `bleach` ile HTML/JS etiketleri ayıklanır.
         - **3. Prompt Injection Kalkanı:** `<<< >>>` veri izolasyonu + kalıp taraması.
-        - **4. Dosya Doğrulama:** Maksimum 5 MB ve yalnızca `.pdf` MIME kontrolü.
+        - **4. Dosya & Girdi Doğrulama:** Maks. 5 MB `.pdf` MIME + anlamsız metin filtresi.
         - **5. Zero-Retention:** Yüklenen CV diske kaydedilmez, RAM'de işlenir.
         """
     )
@@ -125,6 +139,11 @@ with col_gh:
             r for r in st.session_state["github_repolar"] if r["ad"] in secilen_adlar
         ]
 
+        dil_sayilari = dil_dagilimi_hesapla(secili_repolar)
+        if dil_sayilari:
+            with st.expander("📊 Seçili Projelerin Dil Dağılımı", expanded=True):
+                st.bar_chart(dil_sayilari, height=180)
+
 with col_pdf:
     st.markdown("**📄 PDF CV Yükleyici (Maks. 5 MB - Zero Retention)**")
     yuklenen_pdf = st.file_uploader("Özgeçmişinizi yükleyin (.pdf)", type=["pdf"])
@@ -187,7 +206,9 @@ if st.button("🚀 Yapay Zeka ile Portföy & Hedef Analizi Üret", type="primary
                     "tema": tema_adi,
                     "ai": ai_sonuc,
                 }
-                log_ekle("✅ Portföy HTML ve kariyer raporu güvenli şekilde üretildi.")
+                st.session_state["mulakat_degerlendirme"] = None
+                st.session_state["ats_sonuc"] = None
+                log_ekle("✅ Portföy HTML, kariyer raporu ve mülakat soruları üretildi.")
             except Exception as hata:
                 st.error(f"AI üretim sırasında hata oluştu: {hata}")
 
@@ -219,8 +240,24 @@ if st.session_state["sonuc_veri"]:
         for adim in ai_veri.get("haftalik_yol_haritasi", []):
             st.markdown(f"- {metin_temizle(adim)}")
 
+    # --- CANLI PORTFÖY METİN DÜZENLEYİCİ ---
     st.markdown("---")
     st.subheader("3️⃣ Canlı Portföy Sitesi Önizleme & İndirme")
+
+    with st.expander("✏️ Portföy Başlık ve Hakkımda Metnini Canlı Düzenle"):
+        duzenli_unvan = st.text_input(
+            "Profesyonel Unvan",
+            value=ai_veri.get("unvan", ""),
+            key="edit_unvan",
+        )
+        duzenli_hakkimda = st.text_area(
+            "Hakkımda Özeti",
+            value=ai_veri.get("hakkimda", ""),
+            height=90,
+            key="edit_hakkimda",
+        )
+        ai_veri["unvan"] = metin_temizle(duzenli_unvan)
+        ai_veri["hakkimda"] = metin_temizle(duzenli_hakkimda)
 
     html_cikti = html_sablon_olustur(
         ad=kayit["ad"],
@@ -235,8 +272,13 @@ if st.session_state["sonuc_veri"]:
         hedef_pozisyon=kayit["hedef"],
         ai_veri=ai_veri,
     )
+    zip_paketi = portfoy_zip_paketi_olustur(
+        html_icerik=html_cikti,
+        md_icerik=md_rapor,
+        ad=kayit["ad"],
+    )
 
-    dl1, dl2 = st.columns(2)
+    dl1, dl2, dl3 = st.columns(3)
     with dl1:
         st.download_button(
             label="⬇️ Portföy Sitesini İndir (index.html)",
@@ -247,11 +289,112 @@ if st.session_state["sonuc_veri"]:
         )
     with dl2:
         st.download_button(
-            label="⬇️ Kariyer Eksik Analizi Raporunu İndir (.md)",
+            label="⬇️ Kariyer Analizi Raporunu İndir (.md)",
             data=md_rapor,
             file_name="kariyer_eksik_analizi.md",
             mime="text/markdown",
             use_container_width=True,
         )
+    with dl3:
+        st.download_button(
+            label="📦 Tüm Yayın Paketini İndir (.zip)",
+            data=zip_paketi,
+            file_name="portfoy_yayin_paketi.zip",
+            mime="application/zip",
+            use_container_width=True,
+        )
 
     components.html(html_cikti, height=680, scrolling=True)
+
+    # --- 4. İNTERAKTİF TEKNİK MÜLAKAT SİMÜLATÖRÜ ---
+    sorular = ai_veri.get("mulakat_sorulari", [])
+    if sorular:
+        st.markdown("---")
+        st.subheader("4️⃣ Hedef Pozisyona Özel Teknik Mülakat Simülatörü")
+        st.caption(
+            "Yapay zeka, projelerinize ve hedeflediğiniz pozisyona göre size özel teknik sorular hazırladı. "
+            "Bir soru seçip cevabınızı test edin!"
+        )
+
+        secilen_soru = st.selectbox("Mülakat Sorusu Seçin:", options=sorular)
+        aday_cevabi = st.text_area(
+            "Cevabınız:",
+            height=100,
+            placeholder="Teknik yaklaşımınızı, kullandığınız yöntemleri ve nedenlerini kısaca açıklayın...",
+        )
+
+        if st.button("🎯 Cevabımı Yapay Zeka ile Değerlendir"):
+            gecerli_c, mesaj_c = metin_anlamli_mi(aday_cevabi, min_karakter=15, min_kelime=3)
+            if not gecerli_c:
+                st.warning(mesaj_c)
+                log_ekle("⚠️ Geçersiz/anlamsız mülakat cevabı engellendi.")
+            else:
+                supheli_m, _ = injection_analiz_et(aday_cevabi)
+                if supheli_m:
+                    log_ekle("🛡️ Mülakat cevabında şüpheli kalıp izole edildi.")
+                with st.spinner("Cevabınız teknik mülakat kriterlerine göre değerlendiriliyor..."):
+                    try:
+                        deg = mulakat_cevabi_degerlendir(
+                            hedef_pozisyon=kayit["hedef"],
+                            soru=secilen_soru,
+                            aday_cevabi=aday_cevabi,
+                        )
+                        st.session_state["mulakat_degerlendirme"] = deg
+                        log_ekle(f"✅ Mülakat cevabı değerlendirildi (Puan: {deg.get('puan')}/100).")
+                    except Exception as hata:
+                        st.error(f"Değerlendirme hatası: {hata}")
+
+        if st.session_state["mulakat_degerlendirme"]:
+            deg = st.session_state["mulakat_degerlendirme"]
+            st.metric("Mülakat Cevap Skoru", f"{deg.get('puan', 70)} / 100")
+            st.success(f"**Güçlü Yön:** {metin_temizle(deg.get('guclu_yon', ''))}")
+            st.info(f"**Geliştirme Önerisi:** {metin_temizle(deg.get('gelistirme_onerisi', ''))}")
+
+    # --- 5. GERÇEK İŞ İLANI ATS UYUM ANALİZÖRÜ ---
+    st.markdown("---")
+    st.subheader("5️⃣ Gerçek İş İlanı ATS Uyum Analizörü")
+    st.caption(
+        "Başvurmayı düşündüğünüz gerçek bir iş ilanının metnini aşağıya yapıştırın; "
+        "portföyünüzün o ilana uyum skorunu ve eksik anahtar kelimeleri görelim."
+    )
+
+    ilan_metni = st.text_area(
+        "İş İlanı Metni:",
+        height=120,
+        placeholder="LinkedIn veya Kariyer.net'ten kopyaladığınız iş ilanı metnini buraya yapıştırın...",
+    )
+
+    if st.button("🔍 İlan Uyumunu & Eksik Anahtar Kelimeleri Analiz Et"):
+        gecerli_i, mesaj_i = metin_anlamli_mi(ilan_metni, min_karakter=30, min_kelime=5)
+        if not gecerli_i:
+            st.warning(mesaj_i)
+            log_ekle("⚠️ Geçersiz/anlamsız iş ilanı metni engellendi.")
+        else:
+            supheli_i, _ = injection_analiz_et(ilan_metni)
+            if supheli_i:
+                log_ekle("🛡️ İş ilanı metninde şüpheli kalıp izole edildi.")
+            with st.spinner("Portföyünüz iş ilanı kriterleriyle karşılaştırılıyor..."):
+                try:
+                    ats = is_ilani_ats_analizi(ai_veri=ai_veri, ilan_metni=ilan_metni)
+                    st.session_state["ats_sonuc"] = ats
+                    log_ekle(f"✅ ATS ilan uyumu analiz edildi (Skor: %{ats.get('ats_skoru')}).")
+                except Exception as hata:
+                    st.error(f"ATS analiz hatası: {hata}")
+
+    if st.session_state["ats_sonuc"]:
+        ats = st.session_state["ats_sonuc"]
+        ats_skor = ats.get("ats_skoru", 70)
+        st.metric("İş İlanı ATS Uyum Skoru", f"%{ats_skor}")
+        st.progress(ats_skor / 100)
+
+        col_eslesen, col_eksik = st.columns(2)
+        with col_eslesen:
+            st.success("✅ Portföyde Eşleşen Anahtar Kelimeler")
+            for k in ats.get("eslesen_anahtar_kelimeler", []):
+                st.markdown(f"- {metin_temizle(k)}")
+        with col_eksik:
+            st.warning("⚠️ İlanda Geçip Portföyde Eksik Olanlar")
+            for k in ats.get("eksik_anahtar_kelimeler", []):
+                st.markdown(f"- {metin_temizle(k)}")
+
+        st.info(f"💡 **Başvuru Öncesi Kritik Tavsiye:** {metin_temizle(ats.get('basvuru_tavsiyesi', ''))}")

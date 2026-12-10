@@ -1,3 +1,5 @@
+import io
+import zipfile
 from datetime import datetime
 from src.security import metin_temizle, guvenli_url_kontrol
 
@@ -200,3 +202,28 @@ def kariyer_raporu_md_olustur(ad: str, hedef_pozisyon: str, ai_veri: dict) -> st
 ## 3. 4 Haftalık Gelişim Yol Haritası
 {yol_haritasi}
 """
+
+
+def portfoy_zip_paketi_olustur(html_icerik: str, md_icerik: str, ad: str) -> bytes:
+    """Portföy HTML dosyası, kariyer raporu ve GitHub Pages yayın rehberini tek ZIP paketinde birleştirir."""
+    rehber = f"""AI PORTFÖY SİTESİ YAYINLAMA REHBERİ ({metin_temizle(ad)})
+=======================================================
+
+Bu paket içerisinde 3 dosya yer almaktadır:
+1. index.html                -> Üretilen kişisel portföy web siteniz
+2. kariyer_eksik_analizi.md  -> Hedef pozisyonunuz için Ne Var / Ne Olmalı raporu
+3. YAYINLAMA_REHBERI.txt     -> Siteyi ücretsiz canlıya alma adımları
+
+GitHub Pages ile 1 Dakikada Ücretsiz Yayınlama:
+1. GitHub hesabınızda 'kullaniciadiniz.github.io' adında yeni bir Public depo açın.
+2. Bu paketteki 'index.html' dosyasını deponun ana dizinine yükleyin.
+3. Depo ayarlarından Settings -> Pages sekmesine girip 'main' dalını seçin ve Save'e basın.
+4. Birkaç saniye içinde siteniz https://kullaniciadiniz.github.io adresinde yayına girecektir!
+"""
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("index.html", html_icerik)
+        zf.writestr("kariyer_eksik_analizi.md", md_icerik)
+        zf.writestr("YAYINLAMA_REHBERI.txt", rehber)
+    tampon.seek(0)
+    return tampon.getvalue()
