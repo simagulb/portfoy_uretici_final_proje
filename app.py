@@ -262,7 +262,7 @@ if st.session_state["sonuc_veri"]:
     html_cikti = html_sablon_olustur(
         ad=kayit["ad"],
         ai_veri=ai_veri,
-        tema_adi=kayit["tema"],
+        tema_adi=tema_adi,
         email=kayit["email"],
         github_user=kayit["github_user"],
         linkedin_url=kayit["linkedin"],
