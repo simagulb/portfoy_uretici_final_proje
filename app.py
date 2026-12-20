@@ -31,6 +31,8 @@ if "sonuc_veri" not in st.session_state:
     st.session_state["sonuc_veri"] = None
 if "mulakat_degerlendirme" not in st.session_state:
     st.session_state["mulakat_degerlendirme"] = None
+if "son_mulakat_sorusu" not in st.session_state:
+    st.session_state["son_mulakat_sorusu"] = ""
 if "ats_sonuc" not in st.session_state:
     st.session_state["ats_sonuc"] = None
 
@@ -207,6 +209,7 @@ if st.button("🚀 Yapay Zeka ile Portföy & Hedef Analizi Üret", type="primary
                     "ai": ai_sonuc,
                 }
                 st.session_state["mulakat_degerlendirme"] = None
+                st.session_state["son_mulakat_sorusu"] = ""
                 st.session_state["ats_sonuc"] = None
                 log_ekle("✅ Portföy HTML, kariyer raporu ve mülakat soruları üretildi.")
             except Exception as hata:
@@ -271,6 +274,9 @@ if st.session_state["sonuc_veri"]:
         ad=kayit["ad"],
         hedef_pozisyon=kayit["hedef"],
         ai_veri=ai_veri,
+        mulakat_degerlendirme=st.session_state["mulakat_degerlendirme"],
+        mulakat_sorusu=st.session_state["son_mulakat_sorusu"],
+        ats_sonuc=st.session_state["ats_sonuc"],
     )
     zip_paketi = portfoy_zip_paketi_olustur(
         html_icerik=html_cikti,
@@ -340,6 +346,7 @@ if st.session_state["sonuc_veri"]:
                             aday_cevabi=aday_cevabi,
                         )
                         st.session_state["mulakat_degerlendirme"] = deg
+                        st.session_state["son_mulakat_sorusu"] = secilen_soru
                         log_ekle(f"✅ Mülakat cevabı değerlendirildi (Puan: {deg.get('puan')}/100).")
                     except Exception as hata:
                         st.error(f"Değerlendirme hatası: {hata}")

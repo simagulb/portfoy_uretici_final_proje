@@ -174,8 +174,15 @@ def html_sablon_olustur(
 """
 
 
-def kariyer_raporu_md_olustur(ad: str, hedef_pozisyon: str, ai_veri: dict) -> str:
-    """Hocanın istediği 'Ne Var / Ne Olmalı?' analizini indirilebilir Markdown raporu olarak üretir."""
+def kariyer_raporu_md_olustur(
+    ad: str,
+    hedef_pozisyon: str,
+    ai_veri: dict,
+    mulakat_degerlendirme: dict | None = None,
+    mulakat_sorusu: str = "",
+    ats_sonuc: dict | None = None,
+) -> str:
+    """'Ne Var / Ne Olmalı?', mülakat ve ATS analiz sonuçlarını indirilebilir Markdown raporu olarak üretir."""
     guvenli_ad = metin_temizle(ad) or "Aday"
     guvenli_hedef = metin_temizle(hedef_pozisyon) or "Hedef Pozisyon"
     skor = ai_veri.get("hazirlik_skoru", 70)
@@ -184,7 +191,7 @@ def kariyer_raporu_md_olustur(ad: str, hedef_pozisyon: str, ai_veri: dict) -> st
     ne_olmali = "\n".join(f"- {metin_temizle(m)}" for m in ai_veri.get("ne_olmali_onerileri", []))
     yol_haritasi = "\n".join(f"- {metin_temizle(m)}" for m in ai_veri.get("haftalik_yol_haritasi", []))
 
-    return f"""# Kariyer Hedef & Portföy Eksik Analizi Raporu
+    rapor = f"""# Kariyer Hedef & Portföy Eksik Analizi Raporu
 
 - **Aday:** {guvenli_ad}
 - **Hedef Pozisyon:** {guvenli_hedef}
@@ -203,6 +210,47 @@ def kariyer_raporu_md_olustur(ad: str, hedef_pozisyon: str, ai_veri: dict) -> st
 {yol_haritasi}
 """
 
+    if mulakat_degerlendirme:
+        m_puan = mulakat_degerlendirme.get("puan", 0)
+        m_guclu = metin_temizle(mulakat_degerlendirme.get("guclu_yon", ""))
+        m_oneri = metin_temizle(mulakat_degerlendirme.get("gelistirme_onerisi", ""))
+        soru_satiri = f"- **Soru:** {metin_temizle(mulakat_sorusu)}\n" if mulakat_sorusu else ""
+        rapor += f"""
+---
+
+## 4. Teknik Mülakat Simülasyonu Değerlendirmesi
+{soru_satiri}- **Cevap Skoru:** {m_puan} / 100
+- **Güçlü Yön:** {m_guclu}
+- **Geliştirme Önerisi:** {m_oneri}
+"""
+
+    if ats_sonuc:
+        ats_skor = ats_sonuc.get("ats_skoru", 0)
+        eslesen = "\n".join(
+            f"- {metin_temizle(k)}" for k in ats_sonuc.get("eslesen_anahtar_kelimeler", [])
+        ) or "- Eşleşen anahtar kelime bulunamadı."
+        eksik = "\n".join(
+            f"- {metin_temizle(k)}" for k in ats_sonuc.get("eksik_anahtar_kelimeler", [])
+        ) or "- Belirtilen eksik anahtar kelime yok."
+        tavsiye = metin_temizle(ats_sonuc.get("basvuru_tavsiyesi", ""))
+        rapor += f"""
+---
+
+## 5. Gerçek İş İlanı ATS Uyum Analizi
+- **ATS Uyum Skoru:** %{ats_skor}
+
+### Eşleşen Anahtar Kelimeler
+{eslesen}
+
+### İlanda Geçip Portföyde Eksik Olanlar
+{eksik}
+
+### Başvuru Öncesi Kritik Tavsiye
+{tavsiye}
+"""
+
+    return rapor
+
 
 def portfoy_zip_paketi_olustur(html_icerik: str, md_icerik: str, ad: str) -> bytes:
     """Portföy HTML dosyası, kariyer raporu ve GitHub Pages yayın rehberini tek ZIP paketinde birleştirir."""
@@ -211,7 +259,7 @@ def portfoy_zip_paketi_olustur(html_icerik: str, md_icerik: str, ad: str) -> byt
 
 Bu paket içerisinde 3 dosya yer almaktadır:
 1. index.html                -> Üretilen kişisel portföy web siteniz
-2. kariyer_eksik_analizi.md  -> Hedef pozisyonunuz için Ne Var / Ne Olmalı raporu
+2. kariyer_eksik_analizi.md  -> Ne Var / Ne Olmalı, mülakat ve ATS analiz raporunuz
 3. YAYINLAMA_REHBERI.txt     -> Siteyi ücretsiz canlıya alma adımları
 
 GitHub Pages ile 1 Dakikada Ücretsiz Yayınlama:
